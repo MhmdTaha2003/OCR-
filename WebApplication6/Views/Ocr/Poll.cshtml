@@ -1,0 +1,166 @@
+@model OCR.Models.Ocr.OcrJobResult
+@{
+    ViewData["Title"] = "OCR Processing";
+    var statusUrl = Url.Action("Status", "Ocr", new { id = Model.TrackingId })!;
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body p-4">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                    <div>
+                        <h1 class="h4 mb-1">Processing your image</h1>
+                        <p class="text-muted mb-0 small">
+                            Tracking ID: <code>@Model.TrackingId</code>
+                        </p>
+                    </div>
+                    <span id="statusBadge" class="badge rounded-pill text-bg-secondary fs-6">Queued</span>
+                </div>
+
+                <div id="progressPanel" class="mb-0">
+                    <div class="progress" role="progressbar" aria-label="OCR progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+                        <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 35%"></div>
+                    </div>
+                    <p id="statusMessage" class="text-muted small mt-2 mb-0">
+                        Your image is in the queue. This page will update automatically…
+                    </p>
+                </div>
+
+                <div id="errorPanel" class="alert alert-danger d-none mt-3" role="alert">
+                    <strong>Processing failed.</strong>
+                    <span id="errorText"></span>
+                </div>
+            </div>
+        </div>
+
+        <div id="resultPanel" class="card shadow-sm border-0 d-none">
+            <div class="card-header bg-white border-bottom-0 pt-4 px-4">
+                <h2 class="h5 mb-0">Extracted text</h2>
+            </div>
+            <div class="card-body p-4 pt-2">
+                <textarea id="extractedText"
+                          class="form-control font-monospace"
+                          rows="14"
+                          readonly
+                          placeholder="Recognized text will appear here…"></textarea>
+                <div class="mt-3 d-flex flex-wrap gap-2">
+                    <button type="button" id="copyButton" class="btn btn-outline-secondary btn-sm">Copy to clipboard</button>
+                    <a asp-action="Index" asp-controller="Ocr" class="btn btn-outline-primary btn-sm">Upload another image</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const statusUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(statusUrl));
+            const pollIntervalMs = 2000;
+
+            const statusBadge = document.getElementById('statusBadge');
+            const progressPanel = document.getElementById('progressPanel');
+            const progressBar = document.getElementById('progressBar');
+            const statusMessage = document.getElementById('statusMessage');
+            const errorPanel = document.getElementById('errorPanel');
+            const errorText = document.getElementById('errorText');
+            const resultPanel = document.getElementById('resultPanel');
+            const extractedText = document.getElementById('extractedText');
+            const copyButton = document.getElementById('copyButton');
+
+            let pollTimer = null;
+
+            function containsArabic(text) {
+                return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(text);
+            }
+
+            function applyTextDirection(text) {
+                if (containsArabic(text)) {
+                    extractedText.setAttribute('dir', 'rtl');
+                    extractedText.style.textAlign = 'right';
+                    extractedText.classList.add('text-end');
+                } else {
+                    extractedText.setAttribute('dir', 'ltr');
+                    extractedText.style.textAlign = 'left';
+                    extractedText.classList.remove('text-end');
+                }
+            }
+
+            function setBadge(status, cssClass) {
+                statusBadge.textContent = status;
+                statusBadge.className = 'badge rounded-pill fs-6 ' + cssClass;
+            }
+
+            function stopPolling() {
+                if (pollTimer !== null) {
+                    clearInterval(pollTimer);
+                    pollTimer = null;
+                }
+            }
+
+            function showFailure(message) {
+                stopPolling();
+                progressPanel.classList.add('d-none');
+                errorPanel.classList.remove('d-none');
+                errorText.textContent = message || 'An unknown error occurred.';
+                setBadge('Failed', 'text-bg-danger');
+            }
+
+            function showSuccess(text) {
+                stopPolling();
+                progressPanel.classList.add('d-none');
+                resultPanel.classList.remove('d-none');
+                extractedText.value = text || '';
+                applyTextDirection(text || '');
+                setBadge('Completed', 'text-bg-success');
+            }
+
+            async function pollStatus() {
+                try {
+                    const response = await fetch(statusUrl, {
+                        headers: { 'Accept': 'application/json' },
+                        cache: 'no-store'
+                    });
+
+                    if (!response.ok) {
+                        showFailure('Could not retrieve job status.');
+                        return;
+                    }
+
+                    const data = await response.json();
+
+                    if (data.status === 'Queued') {
+                        setBadge('Queued', 'text-bg-secondary');
+                        statusMessage.textContent = 'Waiting in queue…';
+                        progressBar.style.width = '35%';
+                    } else if (data.status === 'Processing') {
+                        setBadge('Processing', 'text-bg-primary');
+                        statusMessage.textContent = 'Running offline OCR (Windows.Media.Ocr)…';
+                        progressBar.style.width = '70%';
+                    } else if (data.status === 'Completed') {
+                        showSuccess(data.text);
+                    } else if (data.status === 'Failed') {
+                        showFailure(data.error);
+                    }
+                } catch (err) {
+                    showFailure(err.message);
+                }
+            }
+
+            copyButton.addEventListener('click', async function () {
+                try {
+                    await navigator.clipboard.writeText(extractedText.value);
+                    copyButton.textContent = 'Copied!';
+                    setTimeout(function () { copyButton.textContent = 'Copy to clipboard'; }, 1500);
+                } catch {
+                    extractedText.select();
+                    document.execCommand('copy');
+                }
+            });
+
+            pollStatus();
+            pollTimer = setInterval(pollStatus, pollIntervalMs);
+        })();
+    </script>
+}

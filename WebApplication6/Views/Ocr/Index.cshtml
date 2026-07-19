@@ -1,0 +1,48 @@
+@{
+    ViewData["Title"] = "Offline OCR";
+}
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <h1 class="h3 mb-2">Offline Text Extraction</h1>
+                <p class="text-muted mb-4">
+                    Upload a screenshot or image. Text is recognized locally using the same
+                    <strong>Windows.Media.Ocr</strong> engine as the Windows 11 Snipping Tool — no cloud calls.
+                </p>
+
+                <form asp-action="Upload" asp-controller="Ocr" method="post" enctype="multipart/form-data" class="needs-validation" novalidate>
+                    @Html.AntiForgeryToken()
+
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label for="image" class="form-label fw-semibold">Image file</label>
+                        <input type="file"
+                               class="form-control form-control-lg"
+                               id="image"
+                               name="image"
+                               accept="image/png,image/jpeg,image/bmp,image/tiff,image/gif"
+                               required />
+                        <div class="form-text">PNG, JPEG, BMP, TIFF, or GIF — max 10 MB.</div>
+                    </div>
+
+                    <div class="d-grid d-sm-block">
+                        <button type="submit" class="btn btn-primary btn-lg px-4">
+                            Extract text
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="mt-3 small text-muted">
+            Requires Windows 10/11 with an installed OCR language pack (Arabic or English recommended).
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
